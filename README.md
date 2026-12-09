@@ -1,8 +1,8 @@
 # Sky Rush
 
 A fast, colourful 3D endless flyer for phones (portrait, 9:16). You pilot **Zip**, a jetpack hero who
-rockets forward through a floating neon city. Swipe up, down, left and right to move around a 3×3 flight grid,
-dodge obstacles, collect coins and grab power-ups. The run keeps speeding up until you crash.
+rockets forward through a floating neon city. Steer freely in any direction along a gently curving, rising and dipping
+sky route, dodge obstacles, collect coins and grab power-ups. The run keeps speeding up until you crash.
 
 Built with plain HTML/CSS/JavaScript and [three.js](https://threejs.org) (vendored in `vendor/`, so no
 build step and no network needed).
@@ -33,14 +33,22 @@ manifest locks it to portrait.
 
 | Action | Touch | Keyboard |
 | --- | --- | --- |
-| Fly up / down | Swipe / drag up or down | ↑ ↓ or W S |
-| Fly left / right | Swipe / drag left or right | ← → or A D |
+| Steer freely | Drag in any direction (Zip follows your finger) | Hold ↑ ↓ ← → or W A S D to glide |
+| Quick dodge | Flick up, down, left or right | Tap ↑ ↓ ← → or W A S D |
 | Pause | Pause button | Esc or P |
 | Start / restart | Tap "Play" | Space / Enter |
 
-A long drag keeps stepping, and you can change direction mid-drag (for example up, then right) without
-lifting your finger. Moves ease in and out on a spring, and Zip banks and pitches into each move. The
-character starts in the centre cell.
+Movement is no longer locked to fixed lanes: dragging moves Zip smoothly to any point inside the flight
+area, so you can make small, precise adjustments. A quick flick still jumps one full lane in that
+direction, which is handy for fast dodges. Moves ease in and out on a spring, and Zip banks and pitches
+into each move. Obstacles still line up on a 3×3 layout, so there is always a clear way through.
+
+### The route
+
+After the first stretch the flight path starts to curve gently left and right and to climb and dip in
+long, smooth slopes (never steep). The camera eases along with the route, leaning slightly into bends;
+Zip turns to follow the path's direction, and obstacles, coins and the city are all placed along it.
+You always keep full control; the route only changes what you see, not where you need to steer.
 
 ## Gameplay
 

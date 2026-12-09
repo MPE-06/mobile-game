@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { LANES, POWER_TIME, MAX_SHIELDS, BOOST_MULT, speedAt } from './config.js';
+import { LANES, POWER_TIME, MAX_SHIELDS, BOOST_MULT, speedAt, pathAt, pathSlope } from './config.js';
 import { clamp, damp, rand, glowTexture, storage } from './utils.js';
 import { Player } from './player.js';
 import { World } from './world.js';
@@ -32,7 +32,9 @@ class Game {
     this.sfx = new Sfx();
 
     this.input = new Input(this.stage, {
-      onMove: (dx, dy) => this.move(dx, dy),
+      onStart: () => { this.dragFrom = { x: this.player.tx, y: this.player.ty }; },
+      onDrag: (dx, dy) => { if (this.state === 'playing' && this.alive) this.player.nudge(dx, dy); },
+      onFlick: (dx, dy) => this.move(dx, dy, true),
       onPause: () => this.togglePause(),
     });
 
@@ -150,6 +152,7 @@ class Game {
 
   // ---------- state changes ----------
   resetRun() {
+    this.pathCam = null;
     this.dist = 0;
     this.score = 0;
     this.coins = 0;
@@ -217,9 +220,13 @@ class Game {
     else if (this.state === 'paused') this.resume();
   }
 
-  move(dx, dy) {
+  // A quick flick glides to the next cell in that direction, measured from where the
+  // touch began, so a short drag followed by a flick never overshoots by two cells.
+  move(dx, dy, fromTouch = false) {
     if (this.state !== 'playing' || !this.alive) return;
-    if (this.player.move(dx, dy)) this.sfx.whoosh(dy < 0 || dx > 0);
+    const from = (fromTouch && this.dragFrom) || { x: this.player.tx, y: this.player.ty };
+    this.dragFrom = null;
+    if (this.player.move(dx, dy, from.x, from.y)) this.sfx.whoosh(dy < 0 || dx > 0);
   }
 
   // ---------- gameplay events ----------
@@ -359,6 +366,8 @@ class Game {
       this.speed = speedAt(this.dist) * this.boostMul;
       this.dist += this.speed * dt;
       this.score = Math.floor(this.dist);
+      const glide = this.input.heldGlide();
+      if (glide && this.alive) this.player.nudge(glide.x * 7 * dt, glide.y * 7 * dt);
       if (this.score >= this.milestone) {
         this.toast(`${this.milestone.toLocaleString()} m!`, 'milestone');
         this.milestone += 1000;
@@ -385,9 +394,10 @@ class Game {
         magnet: this.powers.magnet > 0,
         grace: this.grace > 0 && this.powers.boost <= 0,
         dead: !this.alive && this.state !== 'menu',
+        slope: pathSlope(this.dist, this.slope || (this.slope = {})),
       });
       this.track.update(dt, t, this.dist, this.speed, this);
-      this.world.update(dt, t, this.speed, this.camera, this.powers.boost > 0);
+      this.world.update(dt, t, this.speed, this.camera, this.powers.boost > 0, this.dist);
       this.emitTrail(dt);
       this.fx.update(dt, this.speed);
       this.bigFx.update(dt, this.speed);
@@ -426,9 +436,24 @@ class Game {
     const camY = this.camY;
     this.shake = Math.max(0, this.shake - raw * 1.6);
     const s = this.shake * this.shake;
-    cam.position.set(camX + rand(-1, 1) * s * 0.6, camY + rand(-1, 1) * s * 0.6, 7.4);
-    cam.lookAt(camX * 0.9, camY - 3.0, -12);
-    cam.rotation.z += Math.sin(this.t * 0.7) * 0.01 - this.player.vy * 0.004 - this.player.vx * 0.006;
+    // Follow the route: sit where the path was a few metres back, look where it is heading.
+    const d = this.dist;
+    const here = pathAt(d, {});
+    const back = pathAt(d - 7.4, {});
+    const ahead = pathAt(d + 14, {});
+    const far = pathAt(d + 40, {});
+    this.pathCam = this.pathCam || { bx: 0, by: 0, ax: 0, ay: 0, roll: 0 };
+    const pc = this.pathCam;
+    pc.bx = damp(pc.bx, back.x - here.x, 5, dt);
+    pc.by = damp(pc.by, back.y - here.y, 5, dt);
+    pc.ax = damp(pc.ax, ahead.x - here.x, 5, dt);
+    pc.ay = damp(pc.ay, ahead.y - here.y, 5, dt);
+    // Lean gently into bends (lateral curvature of the route ahead).
+    const bend = (far.x - here.x) / 40 - (ahead.x - here.x) / 14;
+    pc.roll = damp(pc.roll, clamp(bend * 0.9, -0.06, 0.06), 2, dt);
+    cam.position.set(camX + pc.bx + rand(-1, 1) * s * 0.6, camY + pc.by + rand(-1, 1) * s * 0.6, 7.4);
+    cam.lookAt(camX * 0.9 + pc.ax * 0.85, camY - 3.0 + pc.ay * 0.85, -12);
+    cam.rotation.z += Math.sin(this.t * 0.7) * 0.01 - this.player.vy * 0.004 - this.player.vx * 0.006 - pc.roll;
     const fov = this.fovBase + clamp((this.speed - 20) * 0.18, 0, 7) + (this.boostMul - 1) * 12;
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov = damp(cam.fov, fov, 4, dt);

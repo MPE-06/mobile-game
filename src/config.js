@@ -35,3 +35,40 @@ export function speedAt(dist) {
 export function difficultyAt(dist) {
   return Math.min(1, dist / 5000);
 }
+
+// ---------- Flight path shape ----------
+// The route gently rises, falls and curves. pathAt(s) gives the path centre's
+// offset at distance s: x (sideways) and y (height). Slopes stay below ~6
+// degrees, and the shape fades in over the first few hundred metres.
+const RAMP_START = 120;
+const RAMP_LEN = 380;
+function ramp(s) {
+  const t = Math.min(1, Math.max(0, (s - RAMP_START) / RAMP_LEN));
+  return t * t * (3 - 2 * t);
+}
+function rawY(s) {
+  return 9 * Math.sin(s / 190) + 4 * Math.sin(s / 83 + 1.3);
+}
+function rawX(s) {
+  return 7 * Math.sin(s / 230 + 0.7) + 3 * Math.sin(s / 97);
+}
+export function pathAt(s, out = { x: 0, y: 0 }) {
+  const k = ramp(s);
+  out.x = rawX(s) * k;
+  out.y = rawY(s) * k;
+  return out;
+}
+// Slope (dx/ds, dy/ds) of the path at s.
+export function pathSlope(s, out = { x: 0, y: 0 }) {
+  const h = 0.5;
+  const a = pathAt(s - h, {});
+  const b = pathAt(s + h, {});
+  out.x = (b.x - a.x) / (2 * h);
+  out.y = (b.y - a.y) / (2 * h);
+  return out;
+}
+
+// How far the player can roam from the path centre (a little past the outer
+// cell centres, never past the obstacle grid's edges).
+export const ROAM_X = 2.35;
+export const ROAM_Y = 2.75;

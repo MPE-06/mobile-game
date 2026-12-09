@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { canvasTexture, glowTexture, rand, randInt, pick, clamp, smoothstep } from './utils.js';
+import { pathAt } from './config.js';
 
 // Sky palettes the run cycles through: day -> sunset -> neon night -> ...
 const PALETTES = [
@@ -300,6 +301,20 @@ export class World {
     const { w, side } = g.userData;
     g.position.set(side * (6.8 + w / 2 + rand(0, 9)), rand(-14, 13), z);
     g.userData.tower.material = pick(this.windowMats);
+    this.anchor(g);
+  }
+
+  // Remember where an object sits relative to the path centre; update() adds
+  // the path's offset each frame so the scenery follows the slopes and curves.
+  anchor(o) {
+    o.userData.lx = o.position.x;
+    o.userData.ly = o.position.y;
+  }
+
+  follow(o, dist, extraY = 0) {
+    const a = pathAt(dist - o.position.z, this.pa);
+    o.position.x = o.userData.lx + a.x - this.p0.x;
+    o.position.y = o.userData.ly + a.y - this.p0.y + extraY;
   }
 
   placeIsland(g, z) {
@@ -308,6 +323,7 @@ export class World {
     if (center) g.position.set(rand(-3, 3), rand(-16, -11), z);
     else g.position.set(side * rand(5.5, 15), rand(-9, 9), z);
     g.userData.baseY = g.position.y;
+    this.anchor(g);
   }
 
   placeCloud(s, z) {
@@ -316,11 +332,13 @@ export class World {
     s.position.set(below ? rand(-14, 14) : side * rand(9, 30), below ? rand(-22, -12) : rand(-6, 18), z);
     const sc = rand(10, 24);
     s.scale.set(sc, sc * 0.55, 1);
+    this.anchor(s);
   }
 
   placeCar(g, z) {
     const side = Math.random() < 0.5 ? -1 : 1;
     g.position.set(side * rand(4.5, 6.5), rand(-6, 7), z);
+    this.anchor(g);
   }
 
   buildSpeedLines() {
@@ -380,21 +398,26 @@ export class World {
     this.cloudMat.color.copy(c.horizon).lerp(new THREE.Color(0xffffff), 0.5);
   }
 
-  update(dt, t, speed, camera, boost) {
+  update(dt, t, speed, camera, boost, dist = 0) {
     const dz = speed * dt;
+    this.p0 = pathAt(dist, this.p0 || {});
+    this.pa = this.pa || {};
     for (const r of this.recyclers) {
       r.obj.position.z += dz;
       if (r.obj.position.z > NEAR_Z) r.place(r.obj, r.obj.position.z - SPAN);
       const ud = r.obj.userData;
+      let bob = 0;
       if (ud.baseY !== undefined) {
-        r.obj.position.y = ud.baseY + Math.sin(t * 0.8 + ud.bob) * 0.4;
+        bob = Math.sin(t * 0.8 + ud.bob) * 0.4;
         r.obj.rotation.y += ud.spin * dt;
       }
+      this.follow(r.obj, dist, bob);
     }
     for (const car of this.traffic) {
       car.position.z += dz + car.userData.rel * dt * (speed > 1 ? 1 : 0.3);
       if (car.position.z > NEAR_Z) this.placeCar(car, car.position.z - SPAN);
       if (car.position.z < NEAR_Z - SPAN - 20) this.placeCar(car, NEAR_Z - 5);
+      this.follow(car, dist);
     }
     for (const b of this.blinkers) {
       b.mesh.visible = Math.sin(t * 3 + b.phase) > 0.2;

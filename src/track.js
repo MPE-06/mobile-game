@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {
   LANES, COLS, BAND, BAND_X, PLAYER_HALF_X, PLAYER_HALF_Y, PLAYER_HALF_Z, SPAWN_AHEAD, DESPAWN_BEHIND,
-  difficultyAt,
+  difficultyAt, pathAt, pathSlope,
 } from './config.js';
 import { canvasTexture, rand, randInt, pick, lerp, smoothstep, weightedPick } from './utils.js';
 
@@ -220,7 +220,7 @@ export class Track {
 
 
   reset() {
-    for (const e of this.entities) this.scene.remove(e.group);
+    for (const e of this.entities) this.scene.remove(e.outer);
     for (const c of this.coins) this.releaseCoin(c);
     for (const p of this.powers) this.scene.remove(p.mesh);
     this.entities = [];
@@ -236,9 +236,13 @@ export class Track {
 
   // ---------- spawning helpers ----------
   addEntity(absD, len, group, colliders, opts = {}) {
-    const e = { absD, len, group, colliders, smashable: true, dead: false, ...opts };
-    group.position.z = -1e4; // positioned on the next update
-    this.scene.add(group);
+    // The outer group follows the curved path; the inner group is the obstacle
+    // itself, shifted so the outer group's pivot sits at the right distance.
+    const outer = new THREE.Group();
+    outer.add(group);
+    outer.position.z = -1e4; // positioned on the next update
+    const e = { absD, len, group, outer, colliders, smashable: true, dead: false, ...opts };
+    this.scene.add(outer);
     this.entities.push(e);
     return e;
   }
@@ -698,15 +702,25 @@ export class Track {
     }
     const px = game.player.x;
     const py = game.player.y;
+    const here = pathAt(dist, this.p0 || (this.p0 = {}));
+    const at = this.p1 || (this.p1 = {});
+    const slope = this.sl || (this.sl = {});
     const pz0 = dist - PLAYER_HALF_Z;
     const pz1 = dist + PLAYER_HALF_Z;
 
     // Obstacles
     for (let i = this.entities.length - 1; i >= 0; i--) {
       const e = this.entities[i];
-      e.group.position.z = dist - e.absD;
+      // Place it on the path, tilted to the path's slope. Long tunnels pivot at
+      // the player's position so the part around the player lines up exactly.
+      const aRef = Math.min(Math.max(dist, e.absD), e.absD + e.len);
+      pathAt(aRef, at);
+      pathSlope(aRef, slope);
+      e.outer.position.set(at.x - here.x, at.y - here.y, dist - aRef);
+      e.outer.rotation.set(Math.atan(slope.y), -Math.atan(slope.x), 0);
+      e.group.position.z = aRef - e.absD;
       if (dist - (e.absD + e.len) > DESPAWN_BEHIND) {
-        this.scene.remove(e.group);
+        this.scene.remove(e.outer);
         this.entities.splice(i, 1);
         continue;
       }
@@ -738,7 +752,8 @@ export class Track {
         c.y += (py - c.y) * k;
         rel = c.absD - dist;
       }
-      c.mesh.position.set(c.x, c.y + Math.sin(t * 3 + c.absD * 0.3) * 0.08, -rel);
+      pathAt(c.absD, at);
+      c.mesh.position.set(c.x + at.x - here.x, c.y + at.y - here.y + Math.sin(t * 3 + c.absD * 0.3) * 0.08, -rel);
       c.mesh.visible = rel > -1;
       c.mesh.rotation.y = t * 4 + c.absD * 0.2;
       if (game.alive && Math.abs(rel) < 0.85 && Math.abs(c.y - py) < 0.95 && Math.abs(c.x - px) < 0.95) {
@@ -755,7 +770,8 @@ export class Track {
     for (let i = this.powers.length - 1; i >= 0; i--) {
       const p = this.powers[i];
       const rel = p.absD - dist;
-      p.mesh.position.set(p.x, p.y + Math.sin(t * 2.5) * 0.15, -rel);
+      pathAt(p.absD, at);
+      p.mesh.position.set(p.x + at.x - here.x, p.y + at.y - here.y + Math.sin(t * 2.5) * 0.15, -rel);
       p.mesh.visible = rel > -1;
       p.mesh.userData.holder.rotation.y = t * 2.5;
       const pulse = 1 + Math.sin(t * 6) * 0.06;

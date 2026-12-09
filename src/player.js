@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { LANES, COLS } from './config.js';
+import { LANES, COLS, ROAM_X, ROAM_Y } from './config.js';
 import { clamp, damp } from './utils.js';
 
 const FRESNEL_VERT = /* glsl */ `
@@ -215,8 +215,8 @@ export class Player {
   }
 
   reset() {
-    this.lane = 1; // row
-    this.col = 1;
+    this.tx = COLS[1]; // where the player is steering to (free, not locked to cells)
+    this.ty = LANES[1];
     this.y = LANES[1];
     this.x = COLS[1];
     this.vy = 0;
@@ -235,21 +235,45 @@ export class Player {
   }
 
   // dx: -1 left / +1 right, dy: -1 up / +1 down. Returns true if anything changed.
-  move(dx, dy) {
-    const row = clamp(this.lane + dy, 0, LANES.length - 1);
-    const col = clamp(this.col + dx, 0, COLS.length - 1);
-    if (row === this.lane && col === this.col) return false;
-    this.lane = row;
-    this.col = col;
-    return true;
+  // A flick: glide to the next cell centre in that direction, measured from
+  // (fromX, fromY) — normally where the target was when the gesture started.
+  move(dx, dy, fromX = this.tx, fromY = this.ty) {
+    const next = (centres, from, dir) => {
+      if (!dir) return from;
+      const ahead = centres.filter((c) => (dir > 0 ? c > from + 0.15 : c < from - 0.15));
+      if (!ahead.length) return dir > 0 ? Math.max(...centres) : Math.min(...centres);
+      return dir > 0 ? Math.min(...ahead) : Math.max(...ahead);
+    };
+    // Rows are listed top to bottom, so "down" (+1) means a lower y.
+    const nx = clamp(next(COLS, fromX, dx), -ROAM_X, ROAM_X);
+    const ny = clamp(next(LANES, fromY, -dy), -ROAM_Y, ROAM_Y);
+    const moved = Math.abs(nx - this.tx) > 0.01 || Math.abs(ny - this.ty) > 0.01;
+    this.tx = nx;
+    this.ty = ny;
+    return moved;
+  }
+
+  // A drag or held key: steer freely by a small amount, in world units.
+  nudge(ddx, ddy) {
+    this.tx = clamp(this.tx + ddx, -ROAM_X, ROAM_X);
+    this.ty = clamp(this.ty + ddy, -ROAM_Y, ROAM_Y);
   }
 
   get targetY() {
-    return LANES[this.lane];
+    return this.ty;
   }
 
   get targetX() {
-    return COLS[this.col];
+    return this.tx;
+  }
+
+  // Nearest grid cell (row 0 = top, col 0 = left) to where the player is heading.
+  get lane() {
+    return LANES.reduce((b, y, i) => (Math.abs(y - this.ty) < Math.abs(LANES[b] - this.ty) ? i : b), 0);
+  }
+
+  get col() {
+    return COLS.reduce((b, x, i) => (Math.abs(x - this.tx) < Math.abs(COLS[b] - this.tx) ? i : b), 0);
   }
 
   // Critically damped spring: eases in and out with no overshoot, and keeps
@@ -279,7 +303,9 @@ export class Player {
     this.body.rotation.y = Math.sin(t * 1.3) * 0.05;
     const bank = clamp(-this.vx * 0.07, -0.6, 0.6);
     this.root.rotation.z = damp(this.root.rotation.z, bank, 12, dt);
-    this.root.rotation.y = damp(this.root.rotation.y, clamp(-this.vx * 0.025, -0.25, 0.25), 12, dt);
+    const slope = o.slope || { x: 0, y: 0 };
+    this.root.rotation.y = damp(this.root.rotation.y, clamp(-this.vx * 0.025, -0.25, 0.25) - Math.atan(slope.x), 12, dt);
+    this.root.rotation.x = damp(this.root.rotation.x, Math.atan(slope.y), 6, dt);
 
     const boost = o.boost ? 1 : 0;
     // Legs flutter, arms sway, wings flex.
