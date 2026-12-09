@@ -70,6 +70,38 @@ You always keep full control; the route only changes what you see, not where you
   - **Turbo boost** (orange): big speed burst. You're invincible and smash through obstacles (5 s)
 - The sky goes from day to sunset to neon night as the run continues.
 
+## Character Shop
+
+Tap **Character Shop** on the main menu to spend the coins you've banked on new looks for Zip.
+Skins are purely cosmetic: every skin has the same size, hitbox, speed and power-ups.
+
+| Skin | Price | Look |
+| --- | --- | --- |
+| Classic Flyer | Free | The original orange flight suit |
+| Neon Runner | 500 | Dark suit with glowing neon circuits and sparks |
+| Cyber Pilot | 1,000 | Metal armour, red battle visor, shoulder plates and fins |
+| Golden Flyer | 2,000 | Polished gold armour with a halo and gold sparkles |
+| Shadow Phantom | 3,500 | Dark phantom with violet eyes and a smoke trail |
+| Galaxy Explorer | 5,000 | Nebula suit with twinkling stars and orbiting planets |
+
+- Drag the 3D preview to rotate the character, or use the arrows and cards to browse.
+- The button shows **Buy** (with the price), **Equip** for skins you own, or **Equipped**. If you
+  can't afford a skin it shows how many more coins you need.
+- Bought skins stay unlocked. Owned skins, the equipped skin and your coin balance are saved on
+  the device (browser local storage).
+
+## Graphics and performance
+
+- Chase camera sits slightly higher and further back with a narrower field of view, so you can see
+  further down the route and judge distances more easily. It follows on smooth springs, adapts
+  gradually to slopes and bends, and only widens its view a little with speed and boost.
+- Sky-coloured reflections on metal surfaces, a rim light on the character, soft shadows from the
+  character and obstacles, a distant skyline layer, and a speed vignette.
+- Effects: ring bursts for coins and power-ups, a hexagon shield with a ripple when it changes, and
+  a pulsing magnet field with sparkle trails on pulled-in coins.
+- If a phone can't keep up (frames slower than about 45 fps for a few seconds), the game turns off
+  shadows and then lowers the render resolution to keep the frame rate smooth.
+
 ## Project layout
 
 ```
@@ -77,10 +109,13 @@ index.html            page, HUD and menus
 style.css             UI styling
 src/main.js           game loop, states, HUD, camera
 src/config.js         tuning: lanes, speeds, power-up durations
-src/player.js         the character model and its animation
+src/player.js         the player: movement, shield and magnet effects
+src/zip.js            the character model, skins and animation
+src/skins.js          skin list (names, prices, colours, effects)
+src/shop.js           character shop: 3D preview, buying and equipping
 src/track.js          obstacle/coin/power-up generation and collisions
 src/world.js          sky, city, floating islands, clouds, traffic, speed lines
-src/fx.js             particle effects
+src/fx.js             particle and ring effects
 src/input.js          swipe/drag and keyboard input
 src/audio.js          synthesized sound effects (Web Audio)
 vendor/               three.js r170 (MIT)

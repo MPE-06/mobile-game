@@ -80,3 +80,59 @@ export class Particles {
     this.points.geometry.attributes.color.needsUpdate = true;
   }
 }
+
+// Pooled expanding rings (coin pickups, power-ups, shield hits). Rings face the
+// camera and drift with the world like the particles.
+export class Rings {
+  constructor(scene, count = 16) {
+    this.items = [];
+    const geo = new THREE.RingGeometry(0.82, 1, 40);
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      this.items.push({ mesh, life: 0, max: 1, size: 1, grow: 1, drift: 1 });
+    }
+    this.cursor = 0;
+  }
+
+  spawn(x, y, z, color, size = 0.6, grow = 2.2, life = 0.35, drift = 1) {
+    const r = this.items[this.cursor];
+    this.cursor = (this.cursor + 1) % this.items.length;
+    r.mesh.position.set(x, y, z);
+    r.mesh.material.color.set(color);
+    r.mesh.visible = true;
+    r.life = r.max = life;
+    r.size = size;
+    r.grow = grow;
+    r.drift = drift;
+  }
+
+  clear() {
+    for (const r of this.items) {
+      r.life = 0;
+      r.mesh.visible = false;
+    }
+  }
+
+  update(dt, worldSpeed, camera) {
+    for (const r of this.items) {
+      if (r.life <= 0) continue;
+      r.life -= dt;
+      if (r.life <= 0) {
+        r.mesh.visible = false;
+        continue;
+      }
+      const k = 1 - r.life / r.max; // 0 -> 1
+      const ease = 1 - (1 - k) * (1 - k);
+      r.mesh.scale.setScalar(r.size * (1 + (r.grow - 1) * ease));
+      r.mesh.material.opacity = (1 - k) * 0.9;
+      r.mesh.position.z += worldSpeed * r.drift * dt;
+      r.mesh.quaternion.copy(camera.quaternion);
+    }
+  }
+}

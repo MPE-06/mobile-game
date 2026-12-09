@@ -20,6 +20,7 @@
 <body>
   <div id="stage">
     <!-- canvas is inserted here -->
+    <div id="speedFx"></div>
 
     <div id="hud" class="hidden">
       <div class="hud-top">
@@ -53,11 +54,33 @@
         <div><span class="k">Best</span><span id="menuBest" class="v">0</span></div>
         <div><span class="k">Coins</span><span id="menuBank" class="v gold">0</span></div>
       </div>
+      <div class="menu-skin">Flying as <b id="menuSkin">Classic Flyer</b></div>
       <div class="menu-bottom">
         <div class="swipe-demo"><div class="finger"></div></div>
         <p class="tagline">Drag to steer freely, flick to dodge.<br />Grab coins and power-ups!</p>
         <button id="playBtn" class="btn big">Play</button>
+        <button id="shopBtn" class="btn shop-btn"><span class="shop-ico"></span>Character Shop</button>
         <button id="soundBtn" class="btn ghost">Sound: On</button>
+      </div>
+    </div>
+
+    <div id="shop" class="hidden">
+      <div class="shop-top">
+        <button id="shopBack" class="icon-btn back" aria-label="Back to menu">‹</button>
+        <h2>Character Shop</h2>
+        <div class="coin-box"><i class="coin-icon"></i><span id="shopCoins">0</span></div>
+      </div>
+      <div id="shopView">
+        <button id="shopPrev" class="arrow" aria-label="Previous skin">‹</button>
+        <button id="shopNext" class="arrow" aria-label="Next skin">›</button>
+        <div id="shopHint">↻ Drag to rotate</div>
+        <div id="shopToast"></div>
+      </div>
+      <div class="shop-panel">
+        <div class="shop-title"><span id="shopName">Classic Flyer</span><span id="shopTier" class="tier">Free</span></div>
+        <p id="shopBlurb"></p>
+        <button id="shopAction" class="btn big">Equipped</button>
+        <div id="shopList"></div>
       </div>
     </div>
 

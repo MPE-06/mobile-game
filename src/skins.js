@@ -1,0 +1,60 @@
+// Character skins. Purely cosmetic: every skin uses the same model size,
+// hitbox and movement, only colours, materials and effects change.
+export const SKINS = [
+  {
+    id: 'classic', name: 'Classic Flyer', price: 0,
+    blurb: 'The original orange flight suit. Always ready to go.',
+    suit: 0xff7a1a, suitDark: 0xd9480f, armor: 0xf4f6ff, dark: 0x2a2f45,
+    visor: 0x29e6ff, visorGlow: 0x13a3d6, wing: 0x2ad1c9, wingGlow: 0x0b5f5a,
+    glowA: 0x6ff7ff, glowB: 0xffb347, scarf: 0xff2e63,
+    flame: [0xff6a1a, 0xfff2a8], trail: [0xff8a2a, 0xffd23f],
+    metal: 0.1, rough: 0.5, fx: null, card: ['#ff9a3c', '#ff5a1a'],
+  },
+  {
+    id: 'neon', name: 'Neon Runner', price: 500,
+    blurb: 'Glowing neon circuits that light up the night sky.',
+    suit: 0x1c1844, suitDark: 0x120f30, armor: 0x2c2660, dark: 0x0d0b1f,
+    visor: 0xff3fe0, visorGlow: 0xff1fd0, wing: 0x00ffd5, wingGlow: 0x00c9b0,
+    glowA: 0x00fff0, glowB: 0xff3fe0, scarf: 0x00ffd5, scarfGlow: 0x00b3a0,
+    flame: [0x00e5ff, 0xd9fbff], trail: [0x00fff0, 0xff3fe0],
+    metal: 0.3, rough: 0.35, fx: 'neon', stripes: 0x00fff0, card: ['#2be8ff', '#c83cff'],
+  },
+  {
+    id: 'cyber', name: 'Cyber Pilot', price: 1000,
+    blurb: 'Armoured high-tech pilot with a battle visor and fins.',
+    suit: 0x56657e, suitDark: 0x39445a, armor: 0xd2dcef, dark: 0x1a2030,
+    visor: 0xff2a4a, visorGlow: 0xff0a2a, wing: 0x8a98b2, wingGlow: 0x22304a,
+    glowA: 0xff3355, glowB: 0x49f2ff, scarf: null,
+    flame: [0x3aa0ff, 0xe0f4ff], trail: [0x49f2ff, 0xffffff],
+    metal: 0.75, rough: 0.28, fx: 'cyber', card: ['#9fb3d6', '#3d4a66'],
+  },
+  {
+    id: 'gold', name: 'Golden Flyer', price: 2000,
+    blurb: 'Polished solid-gold armour that sparkles as you fly.',
+    suit: 0xffc23a, suitDark: 0xd99a1c, armor: 0xfff0b8, dark: 0x6a470c,
+    visor: 0x3a2400, visorGlow: 0xffa800, wing: 0xffd24a, wingGlow: 0x7a4c00,
+    glowA: 0xfff6c0, glowB: 0xffd23f, scarf: 0xc4122f,
+    flame: [0xffcf3a, 0xffffff], trail: [0xffd23f, 0xfff6c0],
+    metal: 1.0, rough: 0.18, fx: 'gold', card: ['#ffe27a', '#d48a00'],
+  },
+  {
+    id: 'shadow', name: 'Shadow Phantom', price: 3500,
+    blurb: 'A dark, mysterious phantom trailing violet smoke.',
+    suit: 0x231a33, suitDark: 0x140f1e, armor: 0x34284c, dark: 0x07050c,
+    visor: 0xb36bff, visorGlow: 0x8a1aff, wing: 0x2a1f3d, wingGlow: 0x4a1690,
+    glowA: 0xc28aff, glowB: 0x7a1aff, scarf: 0x1a1228,
+    flame: [0x8a2aff, 0xe8d4ff], trail: [0x9a4aff, 0x5a1aa8],
+    metal: 0.4, rough: 0.45, fx: 'shadow', card: ['#6a3aa8', '#1a1028'],
+  },
+  {
+    id: 'galaxy', name: 'Galaxy Explorer', price: 5000,
+    blurb: 'Woven from stardust, with planets in orbit.',
+    suit: 0xffffff, suitDark: 0xc8c0ff, armor: 0xd8ceff, dark: 0x1b1450,
+    visor: 0x9ef0ff, visorGlow: 0x4aa0ff, wing: 0x7a4ad8, wingGlow: 0x3a1a8a,
+    glowA: 0xff8af0, glowB: 0x7ad8ff, scarf: 0xffffff,
+    flame: [0xff5ad8, 0xc9f4ff], trail: [0xff8af0, 0x7ad8ff],
+    metal: 0.2, rough: 0.4, fx: 'galaxy', cosmic: true, card: ['#ff7ae6', '#3a2aa8'],
+  },
+];
+
+export const skinById = (id) => SKINS.find((s) => s.id === id) || SKINS[0];

@@ -56,7 +56,9 @@ export class Input {
     el.addEventListener('pointercancel', end);
 
     // Stop the page from scrolling / bouncing on mobile.
-    el.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    el.addEventListener('touchmove', (e) => {
+      if (!(e.target.closest && e.target.closest('.scroll'))) e.preventDefault();
+    }, { passive: false });
 
     const keys = {
       ArrowUp: [0, -1], w: [0, -1], W: [0, -1],

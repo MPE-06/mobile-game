@@ -109,4 +109,22 @@ export class Sfx {
   click() {
     this.tone(660, 0.06, { type: 'triangle', vol: 0.12 });
   }
+
+  // Shop: purchase fanfare, equip chime and a "can't afford" buzz.
+  buy() {
+    [523, 659, 784, 1047, 1319].forEach((f, i) =>
+      this.tone(f, 0.2, { type: 'triangle', vol: 0.18, delay: i * 0.07 }),
+    );
+    this.tone(1568, 0.4, { type: 'sine', vol: 0.12, delay: 0.38 });
+  }
+
+  equip() {
+    this.tone(880, 0.1, { type: 'triangle', vol: 0.14 });
+    this.tone(1320, 0.16, { type: 'triangle', vol: 0.12, delay: 0.07 });
+  }
+
+  denied() {
+    this.tone(220, 0.12, { type: 'square', vol: 0.08 });
+    this.tone(180, 0.18, { type: 'square', vol: 0.08, delay: 0.1 });
+  }
 }

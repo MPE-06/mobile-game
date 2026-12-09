@@ -4,17 +4,25 @@ import { clamp, damp, rand, glowTexture, storage } from './utils.js';
 import { Player } from './player.js';
 import { World } from './world.js';
 import { Track } from './track.js';
-import { Particles } from './fx.js';
+import { Particles, Rings } from './fx.js';
+import { Shop } from './shop.js';
+import { skinById } from './skins.js';
 import { Sfx } from './audio.js';
 import { Input } from './input.js';
 
 const $ = (id) => document.getElementById(id);
+// Horizontal half field of view (degrees). Narrower than before, with the
+// camera further back: less edge distortion, easier to judge distances.
+const HALF_FOV_X = 28;
+const CAM_BACK = 9.2;
 
 class Game {
   constructor() {
     this.stage = $('stage');
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.stage.prepend(this.renderer.domElement);
@@ -24,8 +32,14 @@ class Game {
     this.camera.position.set(0, 1.4, 7.4);
 
     this.world = new World(this.scene);
+    this.world.initEnvironment(this.renderer);
     this.player = new Player(this.scene);
+    this.player.body.traverse((o) => {
+      if (o.isMesh && o.material.isMeshStandardMaterial) o.castShadow = true;
+    });
     const glow = glowTexture();
+    this.glowTex = glow;
+    this.rings = new Rings(this.scene, 18);
     this.fx = new Particles(this.scene, 700, 0.32, glow);
     this.bigFx = new Particles(this.scene, 160, 0.9, glow);
     this.track = new Track(this.scene, this.fx);
@@ -40,6 +54,8 @@ class Game {
 
     this.best = storage.get('skyrush.best', 0);
     this.bank = storage.get('skyrush.coins', 0);
+    this.shop = new Shop(this);
+    this.player.setSkin(skinById(this.shop.store.equipped));
 
     this.state = 'menu';
     this.t = 0;
@@ -77,10 +93,13 @@ class Game {
     const aspect = w / h;
     this.camera.aspect = aspect;
     // Keep the horizontal field of view constant so obstacles always fill the width.
-    const halfH = Math.atan(Math.tan(THREE.MathUtils.degToRad(33.5)) * (9 / 16) / aspect);
+    const halfH = Math.atan(Math.tan(THREE.MathUtils.degToRad(HALF_FOV_X)) * (9 / 16) / aspect);
     this.fovBase = THREE.MathUtils.radToDeg(halfH * 2);
     this.camera.fov = this.fovBase;
     this.camera.updateProjectionMatrix();
+    this.shopW = w;
+    this.shopH = h;
+    this.shop && this.shop.layout(w, h);
     const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(W, H) < 600;
     document.body.classList.toggle('landscape', W > H && phone);
   }
@@ -93,6 +112,7 @@ class Game {
       fn();
     });
     tap($('playBtn'), () => this.start());
+    tap($('shopBtn'), () => this.openShop());
     tap($('againBtn'), () => this.start());
     tap($('homeBtn'), () => this.toMenu());
     tap($('pauseBtn'), () => this.pause());
@@ -109,6 +129,7 @@ class Game {
       this.start();
     });
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.state === 'shop') this.closeShop();
       if (e.key === ' ' || e.key === 'Enter') {
         if (this.state === 'menu' || this.state === 'over') {
           this.sfx.unlock();
@@ -121,7 +142,7 @@ class Game {
     this.refreshMenu();
 
     this.ui = {
-      score: $('score'), coins: $('coins'), coinBox: $('coinBox'), powers: $('powers'), toast: $('toast'),
+      score: $('score'), coins: $('coins'), coinBox: $('coinBox'), powers: $('powers'), toast: $('toast'), speedFx: $('speedFx'),
     };
     this.chips = {};
     for (const type of ['shield', 'magnet', 'boost']) {
@@ -144,6 +165,33 @@ class Game {
   refreshMenu() {
     $('menuBest').textContent = this.best.toLocaleString();
     $('menuBank').textContent = this.bank.toLocaleString();
+    if (this.shop) $('menuSkin').textContent = skinById(this.shop.store.equipped).name;
+  }
+
+  spend(n) {
+    this.bank = Math.max(0, this.bank - n);
+    storage.set('skyrush.coins', this.bank);
+    this.refreshMenu();
+  }
+
+  openShop() {
+    if (this.state !== 'menu') return;
+    this.state = 'shop';
+    this.shop.show();
+    this.show('menu', false);
+    this.show('shop', true);
+    this.shop.layout(this.shopW, this.shopH);
+  }
+
+  closeShop() {
+    if (this.state !== 'shop') return;
+    this.shop.hide();
+    this.player.setSkin(skinById(this.shop.store.equipped));
+    this.state = 'menu';
+    this.refreshMenu();
+    this.show('shop', false);
+    this.show('menu', true);
+    this.last = performance.now();
   }
 
   show(id, on) {
@@ -169,6 +217,9 @@ class Game {
     this.camX = 0;
     this.fx.clear();
     this.bigFx.clear();
+    this.rings.clear();
+    this.camVX = this.camVY = 0;
+    this.camY = null;
     this.world.setDistance(0, true);
   }
 
@@ -234,6 +285,7 @@ class Game {
     this.coins++;
     this.sfx.coin();
     this.fx.burst(pos.x, pos.y, pos.z, 0xffd23f, 8, 4, 0.45, 0.6);
+    this.rings.spawn(pos.x, pos.y, pos.z, 0xffd86b, 0.35, 2.6, 0.3, 0.6);
     this.ui.coinBox.classList.remove('bump');
     void this.ui.coinBox.offsetWidth;
     this.ui.coinBox.classList.add('bump');
@@ -256,6 +308,8 @@ class Game {
       this.shake = Math.max(this.shake, 0.25);
     } else this.sfx.power();
     this.bigFx.burst(pos.x, pos.y, pos.z, color, 24, 7, 0.6, 0.6);
+    this.rings.spawn(pos.x, pos.y, pos.z, color, 0.8, 3.2, 0.5, 0.4);
+    this.rings.spawn(this.player.x, this.player.y, 0, color, 1.2, 2.2, 0.6, 0);
     this.toast(label, type === 'shield' && this.powers.shield === 2 ? 'shield2' : type);
   }
 
@@ -272,6 +326,7 @@ class Game {
       const wasDouble = this.powers.shield === 2;
       this.powers.shield -= 1;
       this.bigFx.burst(px, py, 0, wasDouble ? 0xffc23a : 0x4fd8ff, 30, 9, 0.7, 0.5);
+      this.rings.spawn(px, py, 0, wasDouble ? 0xffc23a : 0x4fd8ff, 1.3, 2.8, 0.45, 0);
       this.toast(wasDouble ? 'Shield ×1' : 'Shield down!', wasDouble ? 'shield' : 'warn');
       this.grace = 1.3;
       this.sfx.shieldBreak();
@@ -353,6 +408,13 @@ class Game {
     const dt = raw * this.timeScale;
     if (this.state !== 'paused') this.t += dt;
     const t = this.t;
+    this.watchPerformance(elapsed);
+
+    if (this.state === 'shop') {
+      this.shop.update(raw, this.renderer);
+      this.renderer.render(this.shop.scene, this.shop.camera);
+      return;
+    }
 
     if (this.state === 'playing') {
       for (const k of ['magnet', 'boost']) {
@@ -402,62 +464,118 @@ class Game {
       this.fx.update(dt, this.speed);
       this.bigFx.update(dt, this.speed);
       this.updateCamera(dt, raw);
+      this.rings.update(dt, this.speed, this.camera);
+      this.updateSpeedFx();
       this.updateHud();
     }
 
     this.renderer.render(this.scene, this.camera);
   }
 
+  // Keep frame rates stable on slower phones: if frames are consistently slow
+  // during play, turn off shadows first, then lower the render resolution.
+  watchPerformance(elapsed) {
+    if (this.state !== 'playing' || elapsed <= 0 || elapsed > 0.25) return;
+    const pf = this.perf || (this.perf = { sum: 0, n: 0, level: 0 });
+    pf.sum += elapsed;
+    pf.n++;
+    if (pf.n < 180) return;
+    const avg = pf.sum / pf.n;
+    pf.sum = 0;
+    pf.n = 0;
+    if (avg < 1 / 45 || pf.level >= 2) return;
+    pf.level++;
+    if (pf.level === 1) {
+      this.renderer.shadowMap.enabled = false;
+      this.world.sunLight.castShadow = false;
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+      this.layout();
+    }
+  }
+
   emitTrail(dt) {
     if (!this.player.root.visible) return;
     const boost = this.powers.boost > 0;
     const n = boost ? 3 : 1;
+    const trail = this.player.skin.trail;
     for (let i = 0; i < 2; i++) {
       const p = this.player.thrusterWorld(i, this.tmp);
       for (let k = 0; k < n; k++) {
         this.fx.emit(
           p.x + rand(-0.05, 0.05), p.y + rand(-0.05, 0.05), p.z,
           rand(-0.4, 0.4), rand(-0.6, 0.2), rand(2, 4),
-          boost ? (Math.random() < 0.5 ? 0x7ff3ff : 0xffffff) : Math.random() < 0.6 ? 0xff8a2a : 0xffd23f,
+          boost ? (Math.random() < 0.5 ? 0x7ff3ff : 0xffffff) : Math.random() < 0.6 ? trail[0] : trail[1],
           boost ? 0.5 : 0.32, 1,
         );
       }
     }
   }
 
+  // Third-person chase camera. Sits a little further back and higher than the
+  // player, looking far down the route, and follows on critically damped
+  // springs so starts and stops are smooth (no snapping or overshoot).
   updateCamera(dt, raw) {
     const cam = this.camera;
     const py = this.player.root.position.y;
     const px = this.player.root.position.x;
-    // Follow the player partly, so sideways and vertical moves read clearly on screen.
-    this.camX = damp(this.camX ?? 0, px * 0.45, 6, dt);
-    this.camY = damp(this.camY ?? 1.4, py * 0.35 + 1.4, 6, dt);
+    const spring = (x, v, target, w) => {
+      const steps = Math.max(1, Math.ceil(dt / 0.01));
+      const h = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        v += (w * w * (target - x) - 2 * w * v) * h;
+        x += v * h;
+      }
+      return [x, v];
+    };
+    if (this.camY == null) {
+      this.camX = px * 0.5;
+      this.camY = py * 0.42 + 2.0;
+      this.camVX = this.camVY = 0;
+    }
+    [this.camX, this.camVX] = spring(this.camX, this.camVX || 0, px * 0.5, 6.5);
+    [this.camY, this.camVY] = spring(this.camY, this.camVY || 0, py * 0.42 + 2.0, 6.5);
     const camX = this.camX;
     const camY = this.camY;
     this.shake = Math.max(0, this.shake - raw * 1.6);
     const s = this.shake * this.shake;
-    // Follow the route: sit where the path was a few metres back, look where it is heading.
+
+    // Follow the route: sit where the path was a few metres back, look where
+    // it is heading. The offsets ease in so slope changes never jerk the view.
     const d = this.dist;
-    const here = pathAt(d, {});
-    const back = pathAt(d - 7.4, {});
-    const ahead = pathAt(d + 14, {});
-    const far = pathAt(d + 40, {});
-    this.pathCam = this.pathCam || { bx: 0, by: 0, ax: 0, ay: 0, roll: 0 };
+    const here = pathAt(d, this.pcHere || (this.pcHere = {}));
+    const back = pathAt(d - CAM_BACK, this.pcBack || (this.pcBack = {}));
+    const ahead = pathAt(d + 26, this.pcAhead || (this.pcAhead = {}));
+    const far = pathAt(d + 55, this.pcFar || (this.pcFar = {}));
+    this.pathCam = this.pathCam || { bx: back.x - here.x, by: back.y - here.y, ax: ahead.x - here.x, ay: ahead.y - here.y, roll: 0 };
     const pc = this.pathCam;
-    pc.bx = damp(pc.bx, back.x - here.x, 5, dt);
-    pc.by = damp(pc.by, back.y - here.y, 5, dt);
-    pc.ax = damp(pc.ax, ahead.x - here.x, 5, dt);
-    pc.ay = damp(pc.ay, ahead.y - here.y, 5, dt);
-    // Lean gently into bends (lateral curvature of the route ahead).
-    const bend = (far.x - here.x) / 40 - (ahead.x - here.x) / 14;
-    pc.roll = damp(pc.roll, clamp(bend * 0.9, -0.06, 0.06), 2, dt);
-    cam.position.set(camX + pc.bx + rand(-1, 1) * s * 0.6, camY + pc.by + rand(-1, 1) * s * 0.6, 7.4);
-    cam.lookAt(camX * 0.9 + pc.ax * 0.85, camY - 3.0 + pc.ay * 0.85, -12);
-    cam.rotation.z += Math.sin(this.t * 0.7) * 0.01 - this.player.vy * 0.004 - this.player.vx * 0.006 - pc.roll;
-    const fov = this.fovBase + clamp((this.speed - 20) * 0.18, 0, 7) + (this.boostMul - 1) * 12;
+    pc.bx = damp(pc.bx, back.x - here.x, 3, dt);
+    pc.by = damp(pc.by, back.y - here.y, 3, dt);
+    pc.ax = damp(pc.ax, ahead.x - here.x, 3, dt);
+    pc.ay = damp(pc.ay, ahead.y - here.y, 3, dt);
+    // Lean very gently into bends (lateral curvature of the route ahead).
+    const bend = (far.x - here.x) / 55 - (ahead.x - here.x) / 26;
+    pc.roll = damp(pc.roll, clamp(bend * 0.8, -0.045, 0.045), 1.5, dt);
+
+    cam.position.set(camX + pc.bx + rand(-1, 1) * s * 0.6, camY + pc.by + rand(-1, 1) * s * 0.6, CAM_BACK);
+    cam.lookAt(camX * 0.8 + pc.ax * 0.8, camY - 2.55 + pc.ay * 0.8, -26);
+    cam.rotation.z += Math.sin(this.t * 0.6) * 0.006 - clamp(this.player.vx * 0.004, -0.04, 0.04) - pc.roll;
+
+    // Field of view widens a little with speed and boost, always gradually.
+    const fov = this.fovBase + clamp((this.speed - 20) * 0.12, 0, 4.5) + (this.boostMul - 1) * 7;
     if (Math.abs(cam.fov - fov) > 0.01) {
-      cam.fov = damp(cam.fov, fov, 4, dt);
+      cam.fov = damp(cam.fov, fov, 2, dt);
       cam.updateProjectionMatrix();
+    }
+  }
+
+  // Soft edge streaks and vignette that grow with speed (CSS overlay, no GPU cost).
+  updateSpeedFx() {
+    const k = this.state === 'playing' ? clamp((this.speed - 24) / 30, 0, 1) * 0.55 + (this.boostMul - 1) * 0.7 : 0;
+    const v = Math.round(k * 50) / 50;
+    if (v !== this.shownSpeedFx) {
+      this.shownSpeedFx = v;
+      this.ui.speedFx.style.opacity = v;
     }
   }
 

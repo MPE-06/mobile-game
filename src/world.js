@@ -110,14 +110,28 @@ export class World {
     }));
     scene.add(this.stars);
 
-    // Lights
-    this.hemi = new THREE.HemisphereLight(0xffffff, 0x444466, 1.6);
+    // Lights. The sun comes from above and slightly behind, so the player and
+    // obstacles cast short shadows forward onto what is coming up: a useful
+    // cue for judging distance.
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x444466, 1.15);
     scene.add(this.hemi);
-    this.sunLight = new THREE.DirectionalLight(0xffffff, 2.0);
-    this.sunLight.position.set(6, 12, 4);
-    scene.add(this.sunLight);
+    this.sunLight = new THREE.DirectionalLight(0xffffff, 2.1);
+    this.sunLight.position.set(4, 12, 10);
+    this.sunLight.target.position.set(0, 0, -6);
+    scene.add(this.sunLight, this.sunLight.target);
+    this.sunLight.castShadow = true;
+    const sc = this.sunLight.shadow;
+    sc.mapSize.set(1024, 1024);
+    Object.assign(sc.camera, { left: -7, right: 7, top: 9, bottom: -9, near: 2, far: 50 });
+    sc.bias = -0.0015;
+    sc.normalBias = 0.02;
+    // Rim light from ahead picks the character out against bright skies.
+    this.rimLight = new THREE.DirectionalLight(0x9fe8ff, 1.3);
+    this.rimLight.position.set(-3, 4, -10);
+    scene.add(this.rimLight);
 
     this.buildScenery();
+    this.buildSkyline();
     this.buildSpeedLines();
     this.setDistance(0, true);
   }
@@ -341,6 +355,84 @@ export class World {
     this.anchor(g);
   }
 
+  // Far-away city silhouettes: one instanced mesh, drawn in a single call,
+  // that adds depth and drifts slowly for a parallax effect.
+  buildSkyline() {
+    const n = 70;
+    const tex = windowTexture(1);
+    tex.repeat.set(3, 10);
+    this.skylineMat = new THREE.MeshStandardMaterial({
+      color: 0x6a74a8, map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.4, roughness: 0.8,
+    });
+    this.skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.skylineMat, n);
+    this.skyline.frustumCulled = false;
+    this.skyItems = [];
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1;
+      this.skyItems.push({
+        x: side * rand(26, 75), y: rand(-60, -10), z: -rand(40, 235),
+        w: rand(6, 14), h: rand(60, 110), d: rand(6, 14),
+      });
+    }
+    this.scene.add(this.skyline);
+    this.skyM = new THREE.Matrix4();
+    this.skyQ = new THREE.Quaternion();
+    this.skyP = new THREE.Vector3();
+    this.skyS = new THREE.Vector3();
+  }
+
+  updateSkyline(dz, dist) {
+    const p = pathAt(dist, this.pa);
+    for (let i = 0; i < this.skyItems.length; i++) {
+      const it = this.skyItems[i];
+      it.z += dz * 0.55; // slower than the near scenery
+      if (it.z > -30) {
+        it.z -= 210;
+        it.x = (it.x > 0 ? 1 : -1) * rand(26, 75);
+        it.h = rand(60, 110);
+      }
+      // Follow the route loosely so the far city curves with it.
+      this.skyP.set(it.x - p.x * 0.4, it.y + it.h / 2 - p.y * 0.4, it.z);
+      this.skyS.set(it.w, it.h, it.d);
+      this.skyM.compose(this.skyP, this.skyQ, this.skyS);
+      this.skyline.setMatrixAt(i, this.skyM);
+    }
+    this.skyline.instanceMatrix.needsUpdate = true;
+  }
+
+  // Reflection environment built from the current sky, so metallic skins,
+  // coins and obstacles pick up the sky colours. Rebuilt only when the
+  // palette changes noticeably (cheap enough for phones).
+  initEnvironment(renderer) {
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.envScene = new THREE.Scene();
+    const sky = new THREE.Mesh(this.sky.geometry, this.sky.material);
+    this.envScene.add(sky);
+    // A few bright neon panels give reflections some sparkle.
+    const panel = new THREE.PlaneGeometry(60, 12);
+    for (const [c, x, y, z, ry] of [[0x49f2ff, -150, 20, -120, 0.9], [0xff3fa4, 150, 0, -80, -0.9], [0xffd23f, 0, 120, 0, 0]]) {
+      const m = new THREE.Mesh(panel, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      if (y > 100) m.rotation.x = Math.PI / 2;
+      this.envScene.add(m);
+    }
+    this.envKey = null;
+    this.refreshEnvironment();
+  }
+
+  refreshEnvironment() {
+    if (!this.pmrem) return;
+    const key = `${this.lastPhase}|${Math.round((this.lastBlend || 0) * 4)}`;
+    if (key === this.envKey) return;
+    this.envKey = key;
+    const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 1000);
+    if (this.envRT) this.envRT.dispose();
+    this.envRT = rt;
+    this.scene.environment = rt.texture;
+    this.scene.environmentIntensity = 0.55;
+  }
+
   buildSpeedLines() {
     const n = 70;
     this.lineCount = n;
@@ -396,6 +488,12 @@ export class World {
     this.stars.material.opacity = a.stars + (b.stars - a.stars) * t;
     this.night = this.stars.material.opacity;
     this.cloudMat.color.copy(c.horizon).lerp(new THREE.Color(0xffffff), 0.5);
+    if (this.skylineMat) {
+      this.skylineMat.color.copy(c.hemiGround).lerp(c.fog, 0.35);
+      this.skylineMat.emissiveIntensity = 0.15 + win * 0.35;
+    }
+    this.rimLight.color.copy(c.sun).lerp(new THREE.Color(0x9fe8ff), 0.5);
+    this.refreshEnvironment();
   }
 
   update(dt, t, speed, camera, boost, dist = 0) {
@@ -419,6 +517,7 @@ export class World {
       if (car.position.z < NEAR_Z - SPAN - 20) this.placeCar(car, NEAR_Z - 5);
       this.follow(car, dist);
     }
+    this.updateSkyline(dz, dist);
     for (const b of this.blinkers) {
       b.mesh.visible = Math.sin(t * 3 + b.phase) > 0.2;
     }

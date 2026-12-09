@@ -241,6 +241,13 @@ export class Track {
     const outer = new THREE.Group();
     outer.add(group);
     outer.position.z = -1e4; // positioned on the next update
+    // Solid parts cast and receive shadows; glows and glass don't.
+    group.traverse((o) => {
+      if (o.isMesh && o.material.isMeshStandardMaterial && !o.material.transparent) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
     const e = { absD, len, group, outer, colliders, smashable: true, dead: false, ...opts };
     this.scene.add(outer);
     this.entities.push(e);
@@ -751,6 +758,8 @@ export class Track {
         c.x += (px - c.x) * k;
         c.y += (py - c.y) * k;
         rel = c.absD - dist;
+        // Sparkle trail as the magnet reels coins in.
+        if (Math.random() < 0.5) game.fx.emit(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 0, 0, 0, 0xff8aa0, 0.25, 0.3);
       }
       pathAt(c.absD, at);
       c.mesh.position.set(c.x + at.x - here.x, c.y + at.y - here.y + Math.sin(t * 3 + c.absD * 0.3) * 0.08, -rel);
